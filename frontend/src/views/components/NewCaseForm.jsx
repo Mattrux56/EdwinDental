@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useRequestClose } from './Modal.jsx';
 import styles from '../../styles/app.module.css';
 import PhotoPicker from './PhotoPicker.jsx';
 import { casesService } from '../../services/cases.service.js';
@@ -22,6 +23,7 @@ const initialForm = () => ({
 });
 
 export default function NewCaseForm({ saving, onSubmit, onCancel }) {
+  const requestClose = useRequestClose(onCancel);
   const [form, setForm] = useState(initialForm);
   const [fotos, setFotos] = useState([]);
   const [clientes, setClientes] = useState([]);
@@ -208,7 +210,7 @@ export default function NewCaseForm({ saving, onSubmit, onCancel }) {
         </div>
 
         <div className={styles.formActions}>
-          <button type="button" className={styles.secondaryBtn} onClick={onCancel} disabled={saving}>
+          <button type="button" className={styles.secondaryBtn} onClick={requestClose} disabled={saving}>
             Cancelar
           </button>
           <button type="submit" className={styles.primaryBtn} disabled={saving}>

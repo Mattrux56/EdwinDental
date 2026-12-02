@@ -89,6 +89,7 @@ export default function RemisionesView({ casos, controller, showToast, onOpenCas
           subtitle="Puedes cambiar caso, tipo, número, fecha, orden, nombres impresos, productos y cantidades."
           onClose={() => setEditTarget(null)}
           busy={saving}
+          confirmClose
           className={styles.wideModal}
         >
           <NewRemisionForm
@@ -116,6 +117,7 @@ export default function RemisionesView({ casos, controller, showToast, onOpenCas
           subtitle="Elige el caso y la cantidad de cada producto."
           onClose={() => setCreateOpen(false)}
           busy={saving}
+          confirmClose
           className={styles.wideModal}
         >
           <NewRemisionForm
@@ -139,6 +141,7 @@ export default function RemisionesView({ casos, controller, showToast, onOpenCas
           subtitle="Se agrega a la lista de precios y queda disponible en esta remisión."
           onClose={() => setProductoOpen(false)}
           busy={guardandoProducto}
+          confirmClose
         >
           <ProductoForm
             categorias={[...new Set(productos.map((p) => p.categoria))]}

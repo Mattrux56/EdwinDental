@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useRequestClose } from './Modal.jsx';
 import styles from '../../styles/app.module.css';
 import { clientesService } from '../../services/clientes.service.js';
 import { clientesParecidos } from '../../utils/clientes.js';
@@ -7,6 +8,7 @@ const dateOnly = (iso) => (iso ? String(iso).slice(0, 10) : '');
 
 /** Edita los datos del caso (no toca el historial ni las fotos) */
 export default function EditCaseForm({ caso, saving, onSubmit, onCancel }) {
+  const requestClose = useRequestClose(onCancel);
   const [clientes, setClientes] = useState([]);
   const [clienteId, setClienteId] = useState(String(caso.cliente?.id ?? ''));
   const [clienteNuevo, setClienteNuevo] = useState('');
@@ -93,7 +95,7 @@ export default function EditCaseForm({ caso, saving, onSubmit, onCancel }) {
         </div>
       </div>
       <div className={styles.formActions}>
-        <button type="button" className={styles.secondaryBtn} onClick={onCancel} disabled={saving}>Cancelar</button>
+        <button type="button" className={styles.secondaryBtn} onClick={requestClose} disabled={saving}>Cancelar</button>
         <button type="submit" className={styles.primaryBtn} disabled={saving || (nuevo && !clienteNuevo.trim())}>{saving ? 'Guardando…' : 'Guardar cambios'}</button>
       </div>
     </form>

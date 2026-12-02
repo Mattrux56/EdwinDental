@@ -8,10 +8,11 @@ import ClienteDetalle from './components/ClienteDetalle.jsx';
 import DataTable from './components/DataTable.jsx';
 import { ActionMenu, Field, Segmented } from './components/controls.jsx';
 import { FilterBar, SearchField } from './components/filters.jsx';
-import Modal, { ConfirmModal } from './components/Modal.jsx';
+import Modal, { ConfirmModal, useRequestClose } from './components/Modal.jsx';
 import { Badge, Button, contar, Panel } from './components/ui.jsx';
 
 function ClienteForm({ cliente, clientes, saving, onSubmit, onCancel }) {
+  const requestClose = useRequestClose(onCancel);
   const [nombre, setNombre] = useState(cliente?.nombre ?? '');
   const parecidos = clientesParecidos(nombre, clientes.filter((c) => c.id !== cliente?.id)).slice(0, 3);
   return (
@@ -32,7 +33,7 @@ function ClienteForm({ cliente, clientes, saving, onSubmit, onCancel }) {
         </div>
       </div>
       <div className={styles.formActions}>
-        <button type="button" className={styles.secondaryBtn} onClick={onCancel} disabled={saving}>Cancelar</button>
+        <button type="button" className={styles.secondaryBtn} onClick={requestClose} disabled={saving}>Cancelar</button>
         <button type="submit" className={styles.primaryBtn} disabled={saving || !nombre.trim()}>{saving ? 'Guardando…' : 'Guardar'}</button>
       </div>
     </form>
@@ -177,7 +178,7 @@ export default function ClientesView({ showToast, onChanged, onOpenCase, casosVe
       </Panel>
 
       {modal?.tipo === 'form' && (
-        <Modal title={modal.cliente ? 'Editar cliente' : 'Nuevo cliente'} onClose={() => setModal(null)} busy={saving}>
+        <Modal title={modal.cliente ? 'Editar cliente' : 'Nuevo cliente'} onClose={() => setModal(null)} busy={saving} confirmClose>
           <ClienteForm cliente={modal.cliente} clientes={clientes} saving={saving} onSubmit={guardar} onCancel={() => setModal(null)} />
         </Modal>
       )}

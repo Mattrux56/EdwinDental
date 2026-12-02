@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRequestClose } from './Modal.jsx';
 import styles from '../../styles/app.module.css';
 
 const EMPTY = { codigo: '', categoria: '', descripcion: '', valor: '', tipo: '' }; // tipo vacío = automático
@@ -13,6 +14,7 @@ const TIPOS = [
 const OTRA = '__otra';
 
 export default function ProductoForm({ producto, saving, onSubmit, onCancel, categorias = [] }) {
+  const requestClose = useRequestClose(onCancel);
   const [form, setForm] = useState(producto ? {
     codigo: String(producto.codigo),
     categoria: producto.categoria,
@@ -135,7 +137,7 @@ export default function ProductoForm({ producto, saving, onSubmit, onCancel, cat
         </div>
       </div>
       <div className={styles.formActions}>
-        <button type="button" className={styles.secondaryBtn} onClick={onCancel} disabled={saving}>
+        <button type="button" className={styles.secondaryBtn} onClick={requestClose} disabled={saving}>
           Cancelar
         </button>
         <button type="submit" className={styles.primaryBtn} disabled={saving}>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRequestClose } from './Modal.jsx';
 import styles from '../../styles/app.module.css';
 import { formatMoney, ingresoDate } from '../../utils/format.js';
 import { Icon } from './Icon.jsx';
@@ -188,6 +189,7 @@ function SplitFields({ linea, descripcion, saving, onModo, onValor }) {
  * los productos que ya estaban conservan su precio y los nuevos toman el precio vigente.
  */
 export default function NewRemisionForm({ casos, productos: productosActivos, saving, onSubmit, onCancel, remision, onNuevoProducto }) {
+  const requestClose = useRequestClose(onCancel);
   const editando = Boolean(remision);
   const [caso, setCaso] = useState(remision?.caso ?? null);
   const ultimoCaso = useRef(remision?.caso ?? null);
@@ -595,7 +597,7 @@ export default function NewRemisionForm({ casos, productos: productosActivos, sa
       </div>
 
       <div className={styles.formActions}>
-        <button type="button" className={styles.secondaryBtn} onClick={onCancel} disabled={saving}>
+        <button type="button" className={styles.secondaryBtn} onClick={requestClose} disabled={saving}>
           Cancelar
         </button>
         <button

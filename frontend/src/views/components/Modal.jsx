@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import styles from '../../styles/app.module.css';
 import { Icon } from './Icon.jsx';
 
@@ -22,32 +22,62 @@ export function useEscape(onEscape) {
   }, []);
 }
 
-/** Ventana modal estándar: cierra con Escape o al hacer clic fuera (salvo mientras `busy`) */
-export default function Modal({ title, subtitle, onClose, busy = false, className = '', children }) {
+/** Permite a un formulario dentro de `Modal` pedir el cierre (con confirmación si hay cambios) */
+const ModalCloseContext = createContext(null);
+export function useRequestClose(fallback) {
+  return useContext(ModalCloseContext) ?? fallback;
+}
+
+/**
+ * Ventana modal estándar: cierra con Escape o al hacer clic fuera (salvo mientras `busy`).
+ * Con `confirmClose`, si el usuario ya tocó el formulario pide confirmación antes de cerrar.
+ */
+export default function Modal({ title, subtitle, onClose, busy = false, confirmClose = false, className = '', children }) {
+  const touched = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const requestClose = useCallback(() => {
+    if (confirmClose && touched.current) setConfirming(true);
+    else onClose();
+  }, [confirmClose, onClose]);
+
   useEscape(() => {
-    if (!busy) onClose();
+    if (!busy) requestClose();
   });
 
+  const markTouched = () => {
+    touched.current = true;
+  };
+
   return (
-    <div
-      className={styles.modalOverlay}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
-      }}
-    >
-      <section className={`${styles.modalPanel} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
-        <header className={styles.modalHeader}>
-          <div>
-            <h2 className={styles.modalTitle}>{title}</h2>
-            {subtitle && <p className={styles.pageSubtitle}>{subtitle}</p>}
+    <>
+      <div
+        className={styles.modalOverlay}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !busy) requestClose();
+        }}
+      >
+        <section className={`${styles.modalPanel} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
+          <header className={styles.modalHeader}>
+            <div>
+              <h2 className={styles.modalTitle}>{title}</h2>
+              {subtitle && <p className={styles.pageSubtitle}>{subtitle}</p>}
+            </div>
+            <button type="button" className={styles.iconBtn} onClick={requestClose} disabled={busy} aria-label="Cerrar">
+              <Icon name="close" size={20} />
+            </button>
+          </header>
+          <div className={styles.modalBody} onInput={markTouched} onChange={markTouched} onClick={markTouched}>
+            <ModalCloseContext.Provider value={requestClose}>{children}</ModalCloseContext.Provider>
           </div>
-          <button type="button" className={styles.iconBtn} onClick={onClose} disabled={busy} aria-label="Cerrar">
-            <Icon name="close" size={20} />
-          </button>
-        </header>
-        <div className={styles.modalBody}>{children}</div>
-      </section>
-    </div>
+        </section>
+      </div>
+      {confirming && (
+        <ConfirmModal title="¿Descartar cambios?" confirmLabel="Descartar" onConfirm={onClose} onCancel={() => setConfirming(false)}>
+          Se perderá lo que has escrito en este formulario.
+        </ConfirmModal>
+      )}
+    </>
   );
 }
 

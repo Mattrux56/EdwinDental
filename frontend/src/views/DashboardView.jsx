@@ -136,7 +136,7 @@ export default function DashboardView({ controller, remisionesController }) {
       </div>
 
       {createModalOpen && (
-        <Modal title="Registrar caso" subtitle="Ingresa la información inicial del caso." onClose={() => setCreateModalOpen(false)} busy={saving}>
+        <Modal title="Registrar caso" subtitle="Ingresa la información inicial del caso." onClose={() => setCreateModalOpen(false)} busy={saving} confirmClose>
           <NewCaseForm
             saving={saving}
             onSubmit={async (payload) => {
@@ -181,7 +181,7 @@ export default function DashboardView({ controller, remisionesController }) {
       )}
 
       {editTarget && (
-        <Modal title={`Editar orden de trabajo ${editTarget.codigo}`} subtitle="Cambia los datos del caso; el historial y las fotos no se tocan." onClose={() => setEditTarget(null)} busy={saving}>
+        <Modal title={`Editar orden de trabajo ${editTarget.codigo}`} subtitle="Cambia los datos del caso; el historial y las fotos no se tocan." onClose={() => setEditTarget(null)} busy={saving} confirmClose>
           <EditCaseForm
             caso={editTarget}
             saving={saving}

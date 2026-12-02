@@ -250,6 +250,7 @@ export default function ProductosView({ showToast }) {
           subtitle="El producto se guardará en la base de datos."
           onClose={() => setModal(null)}
           busy={saving}
+          confirmClose
         >
           <ProductoForm
             key={modal.producto?.id ?? 'new'}
