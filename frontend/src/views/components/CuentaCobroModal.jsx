@@ -6,10 +6,16 @@ import { remisionesService } from '../../services/remisiones.service.js';
 import AbonoModal from './AbonoModal.jsx';
 import DataTable from './DataTable.jsx';
 import { Icon } from './Icon.jsx';
-import Modal, { ConfirmModal } from './Modal.jsx';
+import Modal, { ConfirmModal, useRequestClose } from './Modal.jsx';
 import RemisionDetailModal from './RemisionDetailModal.jsx';
 import { ariaSort, Field, Segmented, SortHeader } from './controls.jsx';
 import { Button, PagoBadge } from './ui.jsx';
+
+/** Cancelar pasa por la ventana, para que pida confirmación igual que la X, Escape y el clic fuera */
+function CancelarButton({ onClose, disabled }) {
+  const requestClose = useRequestClose(onClose);
+  return <Button onClick={requestClose} disabled={disabled}>Cancelar</Button>;
+}
 
 /** Remisiones de un cliente en el mes: se marca cuáles están pagadas y se guarda con «Confirmar remisiones» */
 export default function CuentaCobroModal({ cuenta, periodo, porMes, saving, onClose, onConfirm, onAbonar, onQuitarAbono, onOpenCase, showToast }) {
@@ -128,6 +134,7 @@ export default function CuentaCobroModal({ cuenta, periodo, porMes, saving, onCl
       subtitle={`Remisiones de ${periodo}. Marca las que ya están pagadas y confirma.`}
       onClose={onClose}
       busy={saving}
+      confirmClose={cambios} // con marcas sin guardar, al salir pregunta «¿Descartar cambios?»
       className={styles.cuentaModal}
     >
       <div className={ds.toolbar} style={{ padding: '0 0 12px', borderBottom: 0 }}>
@@ -180,7 +187,7 @@ export default function CuentaCobroModal({ cuenta, periodo, porMes, saving, onCl
           {' · '}{pagadas.size} de {cuenta.remisiones.length} {cuenta.remisiones.length === 1 ? 'remisión' : 'remisiones'}
         </span>
         <div className={styles.formActions} style={{ margin: 0 }}>
-          <Button onClick={onClose} disabled={saving}>Cancelar</Button>
+          <CancelarButton onClose={onClose} disabled={saving} />
           <Button variant="primary" icon="check" onClick={() => (vuelvenAPendiente > 0 ? setConfirmarPendientes(true) : onConfirm([...pagadas]))} disabled={saving || !cambios}>
             {saving ? 'Guardando…' : 'Guardar pagos'}
           </Button>

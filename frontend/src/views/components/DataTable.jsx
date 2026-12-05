@@ -33,7 +33,7 @@ const px = (valor) => {
  * rows: filas ya filtradas · rowKey(row) (por defecto row.id)
  * onRowClick(row): la fila se abre con clic, Enter o espacio · rowLabel(row): texto para lectores de pantalla
  * empty: { title, children } cuando no hay filas (la tabla conserva su encabezado y muestra una fila a todo el ancho)
- * variant 'mini' para tablas dentro de modales · footer: filas del <tfoot>
+ * variant 'mini' para tablas dentro de modales · footer: filas del <tfoot> · className: clase extra del contenedor
  * groupKey(row): con filas ya ordenadas, intercala una barra cada vez que cambia el valor (renderGroup(row) = su contenido)
  */
 export default function DataTable({
@@ -52,6 +52,7 @@ export default function DataTable({
   footer,
   groupKey,
   renderGroup,
+  className = '',
 }) {
   if (error) return <ErrorBanner onRetry={onRetry}>{error}</ErrorBanner>;
 
@@ -62,7 +63,7 @@ export default function DataTable({
     : <EmptyState title={(empty ?? { title: 'Sin resultados' }).title}>{empty?.children}</EmptyState>;
 
   return (
-    <div className={mini ? styles.detailTableWrap : styles.tableWrap}>
+    <div className={`${mini ? styles.detailTableWrap : styles.tableWrap} ${className}`}>
       <table className={mini ? styles.miniTable : styles.table} style={{ minWidth: `calc(${anchoMinimo(columns)}px * var(--escala-tabla, 1))` }}>
         <colgroup>
           {columns.map((col) => (

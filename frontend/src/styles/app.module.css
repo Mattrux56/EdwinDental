@@ -729,7 +729,6 @@ button.metricCard:focus-visible {
 .tableWrap {
   overflow-x: auto;
   overflow-y: auto;
-  scrollbar-gutter: stable; /* la barra vertical no mueve las columnas al aparecer o desaparecer */
   -webkit-overflow-scrolling: touch;
 }
 
@@ -2817,7 +2816,6 @@ input[type='checkbox'] {
   margin: 18px 0 16px;
   max-height: 40vh;
   overflow: auto;
-  scrollbar-gutter: stable;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -2993,4 +2991,73 @@ input[type='checkbox'] {
   .sidebar {
     width: 188px;
   }
+}
+
+/* Tablas: se desplazan igual (rueda, teclado o táctil) pero sin barra a la vista */
+.tableWrap,
+.detailTableWrap {
+  scrollbar-width: none;
+}
+
+.tableWrap::-webkit-scrollbar,
+.detailTableWrap::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cuentas de estado: resumen en una línea y filas bajas para ver más clientes sin desplazar */
+.kpis.kpisCompactos {
+  margin-bottom: 0;
+}
+
+.kpisCompactos .kpi {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  padding: 8px 14px;
+}
+
+.kpisCompactos .kpi span {
+  font-size: 15px;
+}
+
+.kpisCompactos .kpi strong {
+  font-size: 20px;
+}
+
+.tablaCompacta .table {
+  font-size: 15px;
+}
+
+.tablaCompacta .table th {
+  font-size: 14px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.tablaCompacta .table td {
+  padding: 5px 8px;
+}
+
+.tablaCompacta .table th:first-child,
+.tablaCompacta .table td:first-child {
+  padding-left: 20px;
+}
+
+.tablaCompacta .table th:last-child,
+.tablaCompacta .table td:last-child {
+  padding-right: 20px;
+}
+
+.tablaCompacta .rowActions button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.tablaCompacta .badge {
+  font-size: 14px;
 }

@@ -88,18 +88,18 @@ export default function CuentasCobroView({ showToast, onOpenCase }) {
 
   const columnas = [
     {
-      key: 'cliente',
+      key: 'cliente', width: 230, wrap: true,
       header: 'Cliente',
       render: (c) => <span className={styles.clientName}>{c.cliente}</span>,
     },
-    { key: 'remisiones', width: 110, header: 'Remisiones', align: 'right', render: (c) => c.remisiones.length },
+    { key: 'remisiones', width: 105, header: 'Remisiones', align: 'right', render: (c) => c.remisiones.length },
     { key: 'pendiente', width: 130, header: 'Pendiente', align: 'right', className: styles.moneyCell, render: (c) => formatMoney(c.total - c.totalPagado) },
     { key: 'pagado', width: 130, header: 'Pagado', align: 'right', className: styles.moneyCell, render: (c) => formatMoney(c.totalPagado) },
     { key: 'total', width: 130, header: 'Total', align: 'right', className: styles.moneyCell, render: (c) => formatMoney(c.total) },
-    { key: 'pagadas', width: 95, header: 'Pagadas', render: (c) => `${c.pagadas} de ${c.remisiones.length}` },
-    { key: 'estado', width: 135, header: 'Estado', render: (c) => <PagoBadge estado={estadoDe(c)} /> },
+    { key: 'pagadas', width: 90, header: 'Pagadas', render: (c) => `${c.pagadas} de ${c.remisiones.length}` },
+    { key: 'estado', width: 150, header: 'Estado', render: (c) => <PagoBadge estado={estadoDe(c)} /> },
     {
-      key: 'acciones', width: 150,
+      key: 'acciones', width: 140,
       header: '',
       headerProps: { 'aria-label': 'Acciones', className: styles.actionsTh },
       render: (c) => (
@@ -121,15 +121,15 @@ export default function CuentasCobroView({ showToast, onOpenCase }) {
           </Button>
         )}
       >
-        <div className={ds.summaryBar}>
-          <div className={styles.kpis}>
+        <div className={ds.summaryBar} style={{ paddingTop: 10 }}>
+          <div className={`${styles.kpis} ${styles.kpisCompactos}`}>
             <div className={styles.kpi}><span>Total facturado</span><strong>{loading ? '…' : formatMoney(resumen.total)}</strong></div>
             <div className={styles.kpi}><span>Pagado</span><strong>{loading ? '…' : formatMoney(resumen.pagado)}</strong></div>
             <div className={styles.kpi}><span>Pendiente de cobro</span><strong>{loading ? '…' : formatMoney(resumen.pendiente)}</strong></div>
           </div>
         </div>
 
-        <div className={ds.toolbar}>
+        <div className={ds.toolbar} style={{ padding: '8px 20px 10px' }}>
           <SearchField className={`${styles.caseSearch} ${ds.toolbarGrow}`} value={busqueda} onChange={setBusqueda} placeholder="Buscar cliente" label="Buscar cliente" />
           <Field label="Mes">
             <MonthFilter periodo={periodo} onChange={cambiarPeriodo} textoTodos="Todas las cuentas" />
@@ -150,6 +150,7 @@ export default function CuentasCobroView({ showToast, onOpenCase }) {
         </div>
 
         <DataTable
+          className={styles.tablaCompacta}
           columns={columnas}
           rows={visibles}
           rowKey={(c) => c.clienteId}
