@@ -84,6 +84,7 @@ export class RespaldoController {
       { header: 'Total', key: 'total', width: 14 },
       { header: 'Anulada', key: 'anulada', width: 9 },
       { header: 'Pagada', key: 'pagada', width: 9 },
+      { header: 'Abonado', key: 'abonado', width: 14 },
     ], remisiones.map((r) => ({
       numero: r.tipo === 'ELECTRONICA' ? `FE-${r.numero}` : r.numero,
       tipo: r.tipo === 'ELECTRONICA' ? 'Electrónica' : 'Cuenta de cobro',
@@ -91,6 +92,7 @@ export class RespaldoController {
       clinica: r.caso.cliente.nombre, doctor: r.doctorNombre ?? r.caso.doctorNombre ?? '',
       paciente: r.pacienteNombre ?? r.caso.pacienteNombre ?? '', orden: r.noOrden ?? '',
       total: r.items.reduce((a, i) => a + i.cantidad * i.valorUnitario, 0), anulada: r.anulada ? 'Sí' : 'No', pagada: r.pagada ? 'Sí' : 'No',
+      abonado: r.abonado,
     })));
 
     hoja(wb, 'Líneas de remisión', [

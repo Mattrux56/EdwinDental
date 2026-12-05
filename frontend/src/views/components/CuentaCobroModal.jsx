@@ -1,22 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import styles from '../../styles/app.module.css';
 import ds from '../../styles/ds.module.css';
 import { formatEstimatedDate, formatMoney, formatRemisionNumber } from '../../utils/format.js';
 import { remisionesService } from '../../services/remisiones.service.js';
+import AbonoModal from './AbonoModal.jsx';
 import DataTable from './DataTable.jsx';
-import Modal from './Modal.jsx';
+import { Icon } from './Icon.jsx';
+import Modal, { ConfirmModal } from './Modal.jsx';
 import RemisionDetailModal from './RemisionDetailModal.jsx';
 import { ariaSort, Field, Segmented, SortHeader } from './controls.jsx';
 import { Button, PagoBadge } from './ui.jsx';
 
 /** Remisiones de un cliente en el mes: se marca cuáles están pagadas y se guarda con «Confirmar remisiones» */
-export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onConfirm, onOpenCase, showToast }) {
+export default function CuentaCobroModal({ cuenta, periodo, porMes, saving, onClose, onConfirm, onAbonar, onQuitarAbono, onOpenCase, showToast }) {
+  const [abonando, setAbonando] = useState(false);
+  const [confirmarPendientes, setConfirmarPendientes] = useState(false);
+  const [quitarTarget, setQuitarTarget] = useState(null);
   const [remisionAbierta, setRemisionAbierta] = useState(null);
   const [cargandoId, setCargandoId] = useState(null);
-  const [recientesPrimero, setRecientesPrimero] = useState(false);
+  const [recientesPrimero, setRecientesPrimero] = useState(true);
   const [filtroPago, setFiltroPago] = useState('Todas'); // Todas | Pagadas | Pendientes
   const original = useMemo(() => new Set(cuenta.remisiones.filter((x) => x.pagada).map((x) => x.id)), [cuenta]);
   const [pagadas, setPagadas] = useState(() => new Set(original));
+  useEffect(() => setPagadas(new Set(original)), [original]); // tras un abono llegan datos nuevos del servidor
   // El filtro usa el estado que muestra cada fila (incluidas las marcas aún sin confirmar)
   const filas = useMemo(() => {
     const sentido = recientesPrimero ? -1 : 1;
@@ -27,7 +33,10 @@ export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onC
 
   const todas = pagadas.size === cuenta.remisiones.length;
   const cambios = pagadas.size !== original.size || [...pagadas].some((id) => !original.has(id));
-  const totalPagado = cuenta.remisiones.filter((x) => pagadas.has(x.id)).reduce((a, x) => a + x.total, 0);
+  const abonadoDe = (x) => (pagadas.has(x.id) ? 0 : x.abonado);
+  const totalPagado = cuenta.remisiones.reduce((a, x) => a + (pagadas.has(x.id) ? x.total : abonadoDe(x)), 0);
+  const conSaldo = cuenta.remisiones.some((x) => !x.pagada);
+  const vuelvenAPendiente = [...original].filter((id) => !pagadas.has(id)).length;
 
   const alternar = (id, marcada) => {
     setPagadas((actuales) => {
@@ -53,7 +62,7 @@ export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onC
 
   const columnas = [
     {
-      key: 'marca', width: 44,
+      key: 'marca', width: 36,
       header: <span className={ds.srOnly}>Pagada</span>,
       render: (x) => (
         <input
@@ -68,13 +77,13 @@ export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onC
       ),
     },
     {
-      key: 'pagada', width: 130,
-      header: 'Estado de pago',
-      render: (x) => <PagoBadge estado={pagadas.has(x.id) ? 'Pagada' : 'Pendiente'} />,
+      key: 'pagada', width: 132,
+      header: 'Estado',
+      render: (x) => <PagoBadge estado={pagadas.has(x.id) ? 'Pagada' : abonadoDe(x) > 0 ? 'Pago parcial' : 'Pendiente'} />,
     },
     { key: 'remision', width: 100, header: 'Remisión', render: (x) => (cargandoId === x.id ? 'Abriendo…' : formatRemisionNumber(x)) },
     {
-      key: 'fecha', width: 130,
+      key: 'fecha', width: 120,
       headerProps: { 'aria-sort': ariaSort(recientesPrimero ? 'desc' : 'asc') },
       header: (
         <SortHeader
@@ -87,10 +96,30 @@ export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onC
       ),
       render: (x) => formatEstimatedDate(x.fecha),
     },
-    { key: 'doctor', header: 'Doctor', render: (x) => x.doctor || '—' },
+    { key: 'doctor', width: 200, header: 'Doctor', render: (x) => x.doctor || '—' },
     { key: 'paciente', header: 'Paciente', render: (x) => x.paciente || '—' },
-    { key: 'orden', width: 150, header: 'Orden de trabajo', render: (x) => x.ordenTrabajo || x.noOrden || '—' },
-    { key: 'valor', width: 120, header: 'Valor', align: 'right', className: styles.moneyCell, render: (x) => formatMoney(x.total) },
+    { key: 'orden', width: 100, header: 'Orden', headerProps: { title: 'Orden de trabajo' }, render: (x) => x.ordenTrabajo || x.noOrden || '—' },
+    { key: 'valor', width: 130, header: 'Valor', align: 'right', className: styles.moneyCell, render: (x) => formatMoney(x.total) },
+    {
+      key: 'saldo', width: 160, header: 'Saldo', align: 'right', className: styles.moneyCell,
+      render: (x) => (
+        <span className={styles.saldoCelda}>
+          {abonadoDe(x) > 0 && (
+            <button
+              type="button"
+              className={styles.quitarAbono}
+              onClick={(e) => { e.stopPropagation(); setQuitarTarget(x); }}
+              disabled={saving || cambios}
+              title="Quitar abono"
+              aria-label={`Quitar abono de la remisión ${formatRemisionNumber(x)}`}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          )}
+          {formatMoney(pagadas.has(x.id) ? 0 : x.total - x.abonado)}
+        </span>
+      ),
+    },
   ];
 
   return (
@@ -99,7 +128,7 @@ export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onC
       subtitle={`Remisiones de ${periodo}. Marca las que ya están pagadas y confirma.`}
       onClose={onClose}
       busy={saving}
-      className={styles.wideModal}
+      className={styles.cuentaModal}
     >
       <div className={ds.toolbar} style={{ padding: '0 0 12px', borderBottom: 0 }}>
         <Field label="Mostrar remisiones">
@@ -114,16 +143,23 @@ export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onC
             ]}
           />
         </Field>
-        <label className={ds.toolbarEnd} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
-          <input
-            type="checkbox"
-            className={styles.checkPago}
-            checked={todas}
-            onChange={(e) => setPagadas(e.target.checked ? new Set(cuenta.remisiones.map((x) => x.id)) : new Set())}
-            disabled={saving}
-          />
-          Marcar todas como pagadas
-        </label>
+        <span style={{ alignSelf: 'flex-end' }} title={cambios ? 'Guarda o descarta primero las marcas de pago' : !conSaldo ? 'No hay saldo pendiente' : undefined}>
+          <Button variant="primary" icon="wallet" onClick={() => setAbonando(true)} disabled={saving || cambios || !conSaldo}>
+            Abonar
+          </Button>
+        </span>
+        <div className={ds.toolbarEnd} style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+            <input
+              type="checkbox"
+              className={styles.checkPago}
+              checked={todas}
+              onChange={(e) => setPagadas(e.target.checked ? new Set(cuenta.remisiones.map((x) => x.id)) : new Set())}
+              disabled={saving}
+            />
+            Marcar todas como pagadas
+          </label>
+        </div>
       </div>
 
       <DataTable
@@ -145,11 +181,58 @@ export default function CuentaCobroModal({ cuenta, periodo, saving, onClose, onC
         </span>
         <div className={styles.formActions} style={{ margin: 0 }}>
           <Button onClick={onClose} disabled={saving}>Cancelar</Button>
-          <Button variant="primary" icon="check" onClick={() => onConfirm([...pagadas])} disabled={saving || !cambios}>
+          <Button variant="primary" icon="check" onClick={() => (vuelvenAPendiente > 0 ? setConfirmarPendientes(true) : onConfirm([...pagadas]))} disabled={saving || !cambios}>
             {saving ? 'Guardando…' : 'Guardar pagos'}
           </Button>
         </div>
       </div>
+
+      {abonando && (
+        <AbonoModal
+          cliente={cuenta.cliente}
+          remisiones={cuenta.remisiones}
+          mes={porMes ? periodo : null}
+          saving={saving}
+          onClose={() => setAbonando(false)}
+          onConfirm={async (monto, ids) => {
+            if (await onAbonar(monto, ids)) setAbonando(false);
+          }}
+        />
+      )}
+
+      {confirmarPendientes && (
+        <ConfirmModal
+          title="Volver a pendiente"
+          confirmLabel="Guardar pagos"
+          busyLabel="Guardando…"
+          busy={saving}
+          onCancel={() => setConfirmarPendientes(false)}
+          onConfirm={async () => {
+            await onConfirm([...pagadas]);
+            setConfirmarPendientes(false);
+          }}
+        >
+          <p>
+            {vuelvenAPendiente === 1 ? '1 remisión pagada volverá' : `${vuelvenAPendiente} remisiones pagadas volverán`} a deber su valor completo,
+            incluidos los abonos que tuviera. ¿Guardar?
+          </p>
+        </ConfirmModal>
+      )}
+
+      {quitarTarget && (
+        <ConfirmModal
+          title="Quitar abono"
+          confirmLabel="Quitar abono"
+          busyLabel="Quitando…"
+          busy={saving}
+          onCancel={() => setQuitarTarget(null)}
+          onConfirm={async () => {
+            if (await onQuitarAbono(quitarTarget.id)) setQuitarTarget(null);
+          }}
+        >
+          <p>¿Quitar el abono de {formatMoney(quitarTarget.abonado)} a la remisión N° {formatRemisionNumber(quitarTarget)}? Volverá a deber su valor completo.</p>
+        </ConfirmModal>
+      )}
 
       {remisionAbierta && (
         <RemisionDetailModal remision={remisionAbierta} onClose={() => setRemisionAbierta(null)} onVerCaso={onOpenCase} showToast={showToast} />

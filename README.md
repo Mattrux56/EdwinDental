@@ -23,7 +23,7 @@ create policy "casos-fotos: borrar" on storage.objects
   for delete to anon using (bucket_id = 'casos-fotos');
 ```
 
-3. En una base existente, pega `backend/prisma/migrar-remisiones-electronicas.sql` en Supabase → SQL Editor → Run para añadir la clasificación de remisiones y quitar el campo obsoleto de factura. Para crear una base nueva y vacía, ejecuta `backend/prisma/actualizar-base-de-datos.sql`; no ejecutes ese script de creación en una base con datos. Los desarrolladores también pueden actualizar el esquema con `npm run db:push` desde la raíz.
+3. En una base existente, pega `backend/prisma/migrar-remisiones-electronicas.sql` en Supabase → SQL Editor → Run para añadir la clasificación de remisiones y quitar el campo obsoleto de factura. Para crear una base nueva y vacía, ejecuta `backend/prisma/actualizar-base-de-datos.sql`; no ejecutes ese script de creación en una base con datos. Para los abonos, una base existente necesita además `backend/prisma/migrar-abonos.sql`. Los desarrolladores también pueden actualizar el esquema con `npm run db:push` desde la raíz.
 4. Administra el catálogo desde la opción **Productos** de la aplicación. El catálogo se almacena en la tabla `Producto`.
 
 ## 2. Iniciar

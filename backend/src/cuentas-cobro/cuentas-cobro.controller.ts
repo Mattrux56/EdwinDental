@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Query, StreamableFile } from '@nestjs/common';
-import { ArrayMaxSize, IsArray, IsInt } from 'class-validator';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, StreamableFile } from '@nestjs/common';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsInt, Max, Min } from 'class-validator';
 import { CuentasCobroService } from './cuentas-cobro.service';
 
 class PagosDto {
@@ -8,6 +8,21 @@ class PagosDto {
   @ArrayMaxSize(500)
   @IsInt({ each: true })
   pagadas!: number[];
+}
+
+class AbonoDto {
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  monto!: number;
+
+  /** Ids de las remisiones entre las que se reparte el abono, en el orden en que deben pagarse */
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  remisiones!: number[];
 }
 
 @Controller('cuentas-cobro')
@@ -33,6 +48,18 @@ export class CuentasCobroController {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       disposition: `attachment; filename="${filename}"`,
     });
+  }
+
+  /** POST /cuentas-cobro/:clienteId/abonos  { monto, remisiones } */
+  @Post(':clienteId/abonos')
+  abonar(@Param('clienteId', ParseIntPipe) clienteId: number, @Body() dto: AbonoDto) {
+    return this.cuentas.abonar(clienteId, dto.monto, dto.remisiones);
+  }
+
+  /** DELETE /cuentas-cobro/:clienteId/abonos/:remisionId — quita el abono parcial de una remisión */
+  @Delete(':clienteId/abonos/:remisionId')
+  quitarAbono(@Param('clienteId', ParseIntPipe) clienteId: number, @Param('remisionId', ParseIntPipe) remisionId: number) {
+    return this.cuentas.quitarAbono(clienteId, remisionId);
   }
 
   /** PATCH /cuentas-cobro/:clienteId/pagos — igual, pero con las remisiones de todos los meses */

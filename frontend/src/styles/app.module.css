@@ -2693,6 +2693,55 @@ input[type='checkbox'] {
   width: min(1040px, 100%);
 }
 
+/* Pagos de un cliente: ventana más grande y columnas compactas para ver toda la información sin desplazar a los lados */
+.cuentaModal {
+  width: min(1280px, 100%);
+  max-height: 96vh;
+}
+
+.cuentaModal .detailTableWrap {
+  margin: 4px 0 12px;
+  max-height: max(240px, calc(96vh - 330px));
+}
+
+.cuentaModal .miniTable {
+  font-size: 13px;
+}
+
+/* Saldo de una remisión con la X para quitar su abono al frente, sin aumentar el alto de la fila */
+.saldoCelda {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quitarAbono {
+  display: inline-flex;
+  padding: 3px;
+  margin: -4px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.quitarAbono:hover:not(:disabled) {
+  background: var(--reagent-soft);
+  color: var(--reagent-dark);
+}
+
+.quitarAbono:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cuentaModal .miniTable th,
+.cuentaModal .miniTable td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
 @media (max-width: 720px) {
   .productRow {
     grid-template-columns: minmax(0, 1fr) auto;

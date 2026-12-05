@@ -33,7 +33,7 @@ El instalador no esta firmado (la firma cuesta dinero), asi que Edge/Windows lo 
 
 ## Base de datos (quien configura, una vez)
 1. Crear cuenta y proyecto en https://supabase.com
-2. Base nueva y vacia: pegar `backend/prisma/actualizar-base-de-datos.sql` en SQL Editor y ejecutar. Base LabTrace existente: pegar `backend/prisma/migrar-remisiones-electronicas.sql` (se puede ejecutar mas de una vez).
+2. Base nueva y vacia: pegar `backend/prisma/actualizar-base-de-datos.sql` en SQL Editor y ejecutar. Base LabTrace existente: pegar `backend/prisma/migrar-remisiones-electronicas.sql` (se puede ejecutar mas de una vez). Para los abonos, ejecutar tambien `backend/prisma/migrar-abonos.sql`.
 3. Copiar las claves: Project Settings > Database (pooler 6543 y directa 5432) y Project Settings > API (URL y anon key).
 
 ## Publicar un parche (desarrollador)

@@ -74,6 +74,7 @@ CREATE TABLE "Remision" (
     "anuladaEn" TIMESTAMP(3),
     "pagada" BOOLEAN NOT NULL DEFAULT false,
     "pagadaEn" TIMESTAMP(3),
+    "abonado" INTEGER NOT NULL DEFAULT 0,
     "doctorNombre" TEXT,
     "pacienteNombre" TEXT,
     "editadaEn" TIMESTAMP(3),

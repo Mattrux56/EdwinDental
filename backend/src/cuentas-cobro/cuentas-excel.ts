@@ -11,6 +11,8 @@ export interface LineaCuenta {
   total: number;
   pagada: boolean;
   pagadaEn: Date | null;
+  /** Abono parcial de una remisión pendiente */
+  abonado: number;
 }
 
 export interface ClienteCuenta {
@@ -49,9 +51,9 @@ const C = {
 } as const;
 
 /** Letras de las columnas de cada hoja de cliente: una fila por remisión */
-const COL = { fecha: 'A', paciente: 'B', orden: 'C', cc: 'D', valor: 'E', estado: 'F', pago: 'G' } as const;
+const COL = { fecha: 'A', paciente: 'B', orden: 'C', cc: 'D', valor: 'E', estado: 'F', pago: 'G', abonado: 'H' } as const;
 type Clave = keyof typeof COL;
-const CLAVES = ['fecha', 'paciente', 'orden', 'cc', 'valor', 'estado', 'pago'] as const;
+const CLAVES = ['fecha', 'paciente', 'orden', 'cc', 'valor', 'estado', 'pago', 'abonado'] as const;
 
 // ------------------------------------------------------------------ Utilidades
 /** Nombre de hoja válido para Excel: sin \ / ? * [ ] : ni apóstrofes rectos, hasta 31 caracteres y sin repetirse (ni con RESUMEN) */
@@ -161,6 +163,13 @@ interface ResumenHoja {
   pendientes: number;
 }
 
+// ------------------------------------------------------------------ Fórmulas
+/** Pagado = remisiones PAGADAS completas + abonos de las pendientes */
+const formulaPagado = (rango: (col: string) => string) =>
+  `SUMIF(${rango(COL.estado)},"PAGADA",${rango(COL.valor)})+SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.abonado)})`;
+const formulaPorCobrar = (rango: (col: string) => string) =>
+  `SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.valor)})-SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.abonado)})`;
+
 // ------------------------------------------------------------------ Hoja de cliente
 function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCuenta, generadoEn: Date): ResumenHoja {
   const filas = ordenadas(cuenta.remisiones);
@@ -181,6 +190,7 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
     valor: ancho('VALOR', [textoMoneda(filas.reduce((a, l) => Math.max(a, l.total), 0))], 16, 22),
     estado: 14,
     pago: 18,
+    abonado: 16,
   };
   ws.columns = CLAVES.map((key) => ({ key, width: anchos[key], style: { font: { name: FUENTE, size: 10 } } }));
 
@@ -206,12 +216,12 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
   // --- Tarjetas de resumen: fórmulas sobre un rango amplio de la tabla (no filas fijas)
   const rango = (col: string) => `${col}${PRIMERA}:${col}${LIMITE}`;
   const remitido = filas.reduce((a, l) => a + l.total, 0);
-  const pagado = filas.filter((l) => l.pagada).reduce((a, l) => a + l.total, 0);
+  const pagado = filas.reduce((a, l) => a + (l.pagada ? l.total : l.abonado), 0);
   const pendientes = filas.filter((l) => !l.pagada).length;
   const tarjetas = [
     { desde: 'A', hasta: 'B', etiqueta: 'TOTAL REMITIDO', formula: `SUM(${rango(COL.valor)})`, result: remitido, moneda: true },
-    { desde: 'C', hasta: 'D', etiqueta: 'TOTAL PAGADO', formula: `SUMIF(${rango(COL.estado)},"PAGADA",${rango(COL.valor)})`, result: pagado, moneda: true },
-    { desde: 'E', hasta: 'F', etiqueta: 'POR COBRAR', formula: `SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.valor)})`, result: remitido - pagado, moneda: true },
+    { desde: 'C', hasta: 'D', etiqueta: 'TOTAL PAGADO', formula: formulaPagado(rango), result: pagado, moneda: true },
+    { desde: 'E', hasta: 'F', etiqueta: 'POR COBRAR', formula: formulaPorCobrar(rango), result: remitido - pagado, moneda: true },
     { desde: 'G', hasta: 'G', etiqueta: 'REMISIONES PENDIENTES', formula: `COUNTIF(${rango(COL.estado)},"PENDIENTE")`, result: pendientes, moneda: false },
   ];
   for (const t of tarjetas) {
@@ -236,8 +246,8 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
   ws.addConditionalFormatting({ ref: 'E4', rules: reglasPorCobrar('$E$4') });
 
   // --- Encabezado de la tabla
-  const encabezados = ['FECHA', 'PACIENTE', 'ORDEN', 'C. DE C.', 'VALOR', 'ESTADO', 'FECHA DE PAGO'];
-  const alineacion: ExcelJS.Alignment['horizontal'][] = ['center', 'left', 'center', 'center', 'right', 'center', 'center'];
+  const encabezados = ['FECHA', 'PACIENTE', 'ORDEN', 'C. DE C.', 'VALOR', 'ESTADO', 'FECHA DE PAGO', 'ABONADO'];
+  const alineacion: ExcelJS.Alignment['horizontal'][] = ['center', 'left', 'center', 'center', 'right', 'center', 'center', 'right'];
   const filaEnc = ws.getRow(FILA_ENCABEZADO);
   filaEnc.height = 24;
   encabezados.forEach((texto, i) => {
@@ -265,6 +275,7 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
       fila.getCell(COL.cc).value = l.tipo === 'ELECTRONICA' ? etiquetaRemision(l) : l.numero;
       fila.getCell(COL.valor).value = l.total;
       if (pago) fila.getCell(COL.pago).value = pago;
+      if (!l.pagada && l.abonado > 0) fila.getCell(COL.abonado).value = l.abonado;
     }
 
     // Al escribir una fecha de pago la fila pasa a PAGADA; al borrarla vuelve a PENDIENTE (vacía si no hay nada en la fila)
@@ -299,7 +310,7 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
       celda.border = borde;
       if (key === 'fecha' || key === 'pago') celda.numFmt = FECHA;
       if (key === 'cc') celda.numFmt = '0';
-      if (key === 'valor') celda.numFmt = MONEDA;
+      if (key === 'valor' || key === 'abonado') celda.numFmt = MONEDA;
     });
   }
 
@@ -315,11 +326,11 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
     ],
   });
   ws.addConditionalFormatting({
-    ref: `A${PRIMERA}:G${ultima}`,
+    ref: `A${PRIMERA}:H${ultima}`,
     rules: [regla(`$${COL.estado}${PRIMERA}="PENDIENTE"`, { fondo: C.filaPendiente })],
   });
 
-  paginaImpresion(ws, FILA_ENCABEZADO, ultimaDato + 5, 'G');
+  paginaImpresion(ws, FILA_ENCABEZADO, ultimaDato + 5, 'H');
   return { hoja: nombreHoja, cliente: cuenta.cliente, remitido, pagado, pendientes };
 }
 
@@ -389,8 +400,8 @@ export async function generarCuentasExcel(clientes: ClienteCuenta[], generadoEn:
     fila.getCell(1).font = { name: FUENTE, size: 10, underline: true, color: { argb: C.enlace } };
     fila.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: h.cliente.length > anchoCliente - 3 };
     fila.getCell(2).value = { formula: `SUM(${rango(COL.valor)})`, result: h.remitido };
-    fila.getCell(3).value = { formula: `SUMIF(${rango(COL.estado)},"PAGADA",${rango(COL.valor)})`, result: h.pagado };
-    fila.getCell(4).value = { formula: `SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.valor)})`, result: h.remitido - h.pagado };
+    fila.getCell(3).value = { formula: formulaPagado(rango), result: h.pagado };
+    fila.getCell(4).value = { formula: formulaPorCobrar(rango), result: h.remitido - h.pagado };
     fila.getCell(5).value = { formula: `COUNTIF(${rango(COL.estado)},"PENDIENTE")`, result: h.pendientes };
     for (let c = 1; c <= 5; c += 1) {
       const celda = fila.getCell(c);

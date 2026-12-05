@@ -101,6 +101,8 @@ model Remision {
   /// Pago: la cuenta de cobro del mes de un cliente suma sus remisiones y cada una se marca como pagada
   pagada    Boolean       @default(false)
   pagadaEn  DateTime?
+  /// Abono parcial: solo tiene valor mientras la remisión no está pagada; al quedar pagada vuelve a 0
+  abonado   Int           @default(0)
   /// Copia de los nombres al emitir la remisión: si luego se edita o fusiona el cliente, la remisión emitida no cambia
   doctorNombre   String?
   pacienteNombre String?

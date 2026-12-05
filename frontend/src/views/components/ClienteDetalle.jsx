@@ -17,7 +17,12 @@ import { contar, EmptyState, ErrorBanner, LoadingState, PagoBadge, Panel } from 
 
 const VISTAS = ['Casos', 'Estado de cuenta'];
 
-const etiquetaPago = (rem) => (rem.pagada ? 'Pagada' : 'Pendiente');
+const etiquetaPago = (rem) => (rem.pagada ? 'Pagada' : rem.abonado > 0 ? 'Pago parcial' : 'Pendiente');
+
+/** En una remisión con pago parcial, lo que falta por cobrar (debajo del total) */
+const Deuda = ({ rem }) => (!rem.pagada && rem.abonado > 0
+  ? <small style={{ display: 'block' }}>Debe {formatMoney(rem.total - rem.abonado)}</small>
+  : null);
 
 const iniciales = (nombre = '') =>
   nombre.trim().split(/\s+/).slice(0, 2).map((palabra) => palabra[0]?.toUpperCase() ?? '').join('') || '?';
@@ -77,7 +82,7 @@ export default function ClienteDetalle({ cliente, onBack, onOpenCase, showToast,
   }, [delPeriodo]);
   const totalRemitido = useMemo(() => delPeriodo.reduce((suma, rem) => suma + Number(rem.total ?? 0), 0), [delPeriodo]);
   const totalPendiente = useMemo(
-    () => delPeriodo.filter((rem) => !rem.pagada).reduce((suma, rem) => suma + Number(rem.total ?? 0), 0),
+    () => delPeriodo.filter((rem) => !rem.pagada).reduce((suma, rem) => suma + Number(rem.total ?? 0) - Number(rem.abonado ?? 0), 0),
     [delPeriodo],
   );
   // Una cuenta de estado es cliente + mes: pagada si todas sus remisiones lo están, pendiente si ninguna, parcial en otro caso
@@ -85,12 +90,13 @@ export default function ClienteDetalle({ cliente, onBack, onOpenCase, showToast,
     const grupos = new Map();
     delPeriodo.forEach((rem) => {
       const mes = String(rem.fecha).slice(0, 7);
-      const g = grupos.get(mes) ?? { total: 0, pagadas: 0 };
+      const g = grupos.get(mes) ?? { total: 0, pagadas: 0, abonadas: 0 };
       g.total += 1;
       if (rem.pagada) g.pagadas += 1;
+      else if (rem.abonado > 0) g.abonadas += 1;
       grupos.set(mes, g);
     });
-    return new Map([...grupos].map(([mes, g]) => [mes, g.pagadas === g.total ? 'Pagada' : g.pagadas === 0 ? 'Pendiente' : 'Pago parcial']));
+    return new Map([...grupos].map(([mes, g]) => [mes, g.pagadas === g.total ? 'Pagada' : g.pagadas === 0 && g.abonadas === 0 ? 'Pendiente' : 'Pago parcial']));
   }, [delPeriodo]);
   const sufijoPeriodo = periodo ? ` · ${MESES[periodo.mes - 1].toLowerCase()} ${periodo.anio}` : '';
   const remisionesFiltradas = useMemo(() => {
@@ -203,7 +209,7 @@ export default function ClienteDetalle({ cliente, onBack, onOpenCase, showToast,
                         <span className={styles.remisionRowFecha}>{formatEstimatedDate(rem.fecha)}</span>
                         <span className={styles.remisionRowFecha}>Orden {rem.caso?.codigo}</span>
                         <PagoBadge estado={etiquetaPago(rem)} />
-                        <span className={styles.remisionRowTotal}>{formatMoney(rem.total)}</span>
+                        <span className={styles.remisionRowTotal}>{formatMoney(rem.total)}<Deuda rem={rem} /></span>
                         <span className={styles.remisionRowChevron}><Icon name="chevronRight" size={16} /></span>
                       </button>
                     </li>
@@ -276,7 +282,7 @@ export default function ClienteDetalle({ cliente, onBack, onOpenCase, showToast,
                                 <span className={styles.remisionRowNumero}>N° {formatRemisionNumber(rem)}</span>
                                 <span className={styles.remisionRowFecha}>{formatEstimatedDate(rem.fecha)}</span>
                                 <PagoBadge estado={etiquetaPago(rem)} />
-                                <span className={styles.remisionRowTotal}>{formatMoney(rem.total)}</span>
+                                <span className={styles.remisionRowTotal}>{formatMoney(rem.total)}<Deuda rem={rem} /></span>
                                 <span className={styles.remisionRowChevron}><Icon name="chevronRight" size={16} /></span>
                               </button>
                             </li>

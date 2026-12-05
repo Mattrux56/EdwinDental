@@ -243,13 +243,25 @@ export class RemisionesService {
       });
     }
 
-    // Si cambia el total de una remisión ya pagada, vuelve a pendiente para que se confirme el cobro de nuevo
-    if (nuevasLineas && actual.pagada) {
+    // El dinero ya recibido no se pierde al cambiar el total de una remisión
+    if (nuevasLineas && (actual.pagada || actual.abonado > 0)) {
       const totalNuevo = nuevasLineas.reduce((a, l) => a + l.cantidad * l.valorUnitario, 0);
-      const totalActual = actual.items.reduce((a, l) => a + l.cantidad * l.valorUnitario, 0);
-      if (totalNuevo !== totalActual) {
-        data.pagada = false;
-        data.pagadaEn = null;
+      if (actual.pagada) {
+        // Si sube, lo que estaba pagado queda como abono y solo se debe la diferencia; si baja, sigue pagada
+        const totalActual = actual.items.reduce((a, l) => a + l.cantidad * l.valorUnitario, 0);
+        if (totalNuevo > totalActual) {
+          data.pagada = false;
+          data.pagadaEn = null;
+          data.abonado = totalActual;
+        }
+      } else if (totalNuevo < actual.abonado) {
+        throw new BadRequestException(
+          'El nuevo total es menor que lo ya abonado a esta remisión. Quita primero el abono desde la cuenta de estado',
+        );
+      } else if (totalNuevo === actual.abonado) {
+        data.pagada = true;
+        data.pagadaEn = new Date();
+        data.abonado = 0;
       }
     }
 
@@ -276,12 +288,13 @@ export class RemisionesService {
 
   async anular(id: number) {
     const resultado = await this.prisma.remision.updateMany({
-      where: { id, anulada: false },
+      where: { id, anulada: false, abonado: 0 },
       data: { anulada: true, anuladaEn: new Date() },
     });
     if (resultado.count === 0) {
       const remision = await this.getOrFail(id);
       if (remision.anulada) throw new BadRequestException('La remisión ya está anulada');
+      throw new BadRequestException('La remisión tiene un abono. Quítalo primero desde la cuenta de estado del cliente');
     }
     return this.withTotal(await this.getOrFail(id));
   }

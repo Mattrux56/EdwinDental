@@ -12,7 +12,7 @@ import { MESES, MonthFilter, SearchField } from './components/filters.jsx';
 import { Button, contar, PagoBadge, Panel } from './components/ui.jsx';
 
 
-const estadoDe = (c) => (c.pagada ? 'Pagada' : c.pagadas > 0 ? 'Pago parcial' : 'Pendiente');
+const estadoDe = (c) => (c.pagada ? 'Pagada' : c.totalPagado > 0 ? 'Pago parcial' : 'Pendiente');
 
 /** Cuenta de estado = remisiones (no anuladas) de cada cliente en el mes. Al abrir un cliente se marca cuáles están pagadas. */
 export default function CuentasCobroView({ showToast, onOpenCase }) {
@@ -67,6 +67,22 @@ export default function CuentasCobroView({ showToast, onOpenCase }) {
     } finally {
       setGuardando(false);
       await load();
+    }
+  };
+
+  /** Abonos: se guardan de inmediato y la cuenta queda abierta con los datos nuevos */
+  const guardarAbono = async (accion, mensaje) => {
+    setGuardando(true);
+    try {
+      await accion();
+      showToast('success', mensaje);
+      return true;
+    } catch (reason) {
+      showToast('error', reason.message);
+      return false;
+    } finally {
+      await load();
+      setGuardando(false);
     }
   };
 
@@ -154,9 +170,12 @@ export default function CuentasCobroView({ showToast, onOpenCase }) {
           key={cuentaAbierta.clienteId}
           cuenta={cuentaAbierta}
           periodo={periodo ? `${MESES[periodo.mes - 1].toLowerCase()} de ${periodo.anio}` : 'todos los meses'}
+          porMes={periodo !== null}
           saving={guardando}
           onClose={() => setAbierta(null)}
           onConfirm={confirmar}
+          onAbonar={(monto, ids) => guardarAbono(() => cuentasService.abonar(cuentaAbierta.clienteId, monto, ids), `Abono de ${formatMoney(monto)} guardado`)}
+          onQuitarAbono={(id) => guardarAbono(() => cuentasService.quitarAbono(cuentaAbierta.clienteId, id), 'Abono quitado')}
           onOpenCase={onOpenCase}
           showToast={showToast}
         />
