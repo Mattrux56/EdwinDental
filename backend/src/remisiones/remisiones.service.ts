@@ -85,6 +85,7 @@ export class RemisionesService {
       },
     });
     if (!caso) throw new NotFoundException(`El caso #${dto.casoId} no existe`);
+    await this.verificarCasoSinRemision(caso.id);
 
     const ids = dto.items.map((i) => i.productoId);
     if (new Set(ids).size !== ids.length) {
@@ -196,6 +197,7 @@ export class RemisionesService {
     if (dto.casoId !== undefined && dto.casoId !== actual.casoId) {
       const casoNuevo = await this.prisma.caso.findUnique({ where: { id: dto.casoId }, select: { id: true, codigo: true } });
       if (!casoNuevo) throw new NotFoundException(`El caso #${dto.casoId} no existe`);
+      await this.verificarCasoSinRemision(casoNuevo.id);
       data.caso = { connect: { id: casoNuevo.id } };
       codigoCaso = casoNuevo.codigo;
     }
@@ -286,6 +288,8 @@ export class RemisionesService {
 
   /** Deshace una anulación hecha por error: la remisión vuelve a estar vigente con su mismo número */
   async reactivar(id: number) {
+    const remision = await this.getOrFail(id);
+    if (remision.anulada) await this.verificarCasoSinRemision(remision.casoId);
     const resultado = await this.prisma.remision.updateMany({
       where: { id, anulada: true },
       data: { anulada: false, anuladaEn: null, editadaEn: new Date() },
@@ -335,6 +339,17 @@ export class RemisionesService {
     const r = await this.prisma.remision.findUnique({ where: { id }, include: REMISION_INCLUDE });
     if (!r) throw new NotFoundException(`La remisión #${id} no existe`);
     return r;
+  }
+
+  /** Un caso solo puede tener una remisión vigente (las anuladas no cuentan) */
+  private async verificarCasoSinRemision(casoId: number) {
+    const vigente = await this.prisma.remision.findFirst({
+      where: { casoId, anulada: false },
+      select: { numero: true, tipo: true },
+    });
+    if (!vigente) return;
+    const etiqueta = vigente.tipo === TipoRemision.ELECTRONICA ? `FE-${vigente.numero}` : String(vigente.numero);
+    throw new BadRequestException(`El caso ya tiene la remisión N° ${etiqueta}. Anúlala antes de crear o asignarle otra`);
   }
 
   /** Prótesis: el reparto es opcional, pero si se indica las superiores más las inferiores deben sumar la cantidad. Los demás productos no llevan reparto. */

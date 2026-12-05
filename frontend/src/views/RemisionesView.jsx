@@ -95,6 +95,7 @@ export default function RemisionesView({ casos, controller, showToast, onOpenCas
           <NewRemisionForm
             remision={editTarget}
             casos={casos}
+            remisiones={remisiones}
             productos={productos}
             saving={saving}
             onCancel={() => setEditTarget(null)}
@@ -122,6 +123,7 @@ export default function RemisionesView({ casos, controller, showToast, onOpenCas
         >
           <NewRemisionForm
             casos={casos}
+            remisiones={remisiones}
             productos={productos}
             saving={saving}
             onCancel={() => setCreateOpen(false)}

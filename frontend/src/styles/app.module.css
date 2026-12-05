@@ -2441,6 +2441,12 @@ input[type='checkbox'] {
   background: var(--reagent-soft);
 }
 
+.pickerItem:disabled {
+  background: transparent;
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .pickerItemMain {
   min-width: 0;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRequestClose } from './Modal.jsx';
 import styles from '../../styles/app.module.css';
-import { formatMoney, ingresoDate } from '../../utils/format.js';
+import { formatMoney, formatRemisionNumber, ingresoDate } from '../../utils/format.js';
 import { Icon } from './Icon.jsx';
 import StatusBadge from './StatusBadge.jsx';
 import { DateFilter, SearchField } from './filters.jsx';
@@ -21,7 +21,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-function CasePicker({ casos, selected, onSelect, locked = false }) {
+function CasePicker({ casos, selected, onSelect, remisionPorCaso, locked = false }) {
   const [query, setQuery] = useState('');
   const [fechaIngreso, setFechaIngreso] = useState('');
 
@@ -31,8 +31,10 @@ function CasePicker({ casos, selected, onSelect, locked = false }) {
       return (!fechaIngreso || fecha === fechaIngreso) &&
         matchesSearch(query, [c.codigo, c.doctorNombre, c.cliente?.nombre, c.pacienteNombre]);
     });
+    // Primero los disponibles, para que los ya remisionados no los saquen del límite
+    list.sort((a, b) => Number(remisionPorCaso.has(a.id)) - Number(remisionPorCaso.has(b.id)));
     return list.slice(0, 50);
-  }, [casos, fechaIngreso, query]);
+  }, [casos, fechaIngreso, query, remisionPorCaso]);
 
   if (selected) {
     return (
@@ -79,21 +81,32 @@ function CasePicker({ casos, selected, onSelect, locked = false }) {
         </div>
       ) : (
         <ul className={styles.pickerList}>
-          {matches.map((caso) => (
-            <li key={caso.id}>
-              <button type="button" className={styles.pickerItem} onClick={() => onSelect(caso)}>
-                <div className={styles.pickerItemMain}>
-                  <div className={styles.pickerItemTitle}>
-                    <span className={styles.code}>Orden {caso.codigo}</span>
+          {matches.map((caso) => {
+            const existente = remisionPorCaso.get(caso.id);
+            return (
+              <li key={caso.id} title={existente ? 'Este caso ya tiene una remisión' : undefined}>
+                <button
+                  type="button"
+                  className={styles.pickerItem}
+                  onClick={() => onSelect(caso)}
+                  disabled={Boolean(existente)}
+                >
+                  <div className={styles.pickerItemMain}>
+                    <div className={styles.pickerItemTitle}>
+                      <span className={styles.code}>Orden {caso.codigo}</span>
+                    </div>
+                    <div className={styles.pickerItemMeta}>
+                      {caso.cliente?.nombre} · Paciente: {caso.pacienteNombre || '—'}
+                    </div>
+                    {existente && (
+                      <div className={styles.pickerItemMeta}>Ya tiene la remisión N° {formatRemisionNumber(existente)}</div>
+                    )}
                   </div>
-                  <div className={styles.pickerItemMeta}>
-                    {caso.cliente?.nombre} · Paciente: {caso.pacienteNombre || '—'}
-                  </div>
-                </div>
-                <StatusBadge estado={caso.estado} />
-              </button>
-            </li>
-          ))}
+                  <StatusBadge estado={caso.estado} />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -188,7 +201,7 @@ function SplitFields({ linea, descripcion, saving, onModo, onValor }) {
  * Crea una remisión nueva o, si se pasa `remision`, permite corregir sus datos y numeración,
  * los productos que ya estaban conservan su precio y los nuevos toman el precio vigente.
  */
-export default function NewRemisionForm({ casos, productos: productosActivos, saving, onSubmit, onCancel, remision, onNuevoProducto }) {
+export default function NewRemisionForm({ casos, remisiones, productos: productosActivos, saving, onSubmit, onCancel, remision, onNuevoProducto }) {
   const requestClose = useRequestClose(onCancel);
   const editando = Boolean(remision);
   const [caso, setCaso] = useState(remision?.caso ?? null);
@@ -216,6 +229,12 @@ export default function NewRemisionForm({ casos, productos: productosActivos, sa
   const [numeroError, setNumeroError] = useState('');
   const [numeroConsultado, setNumeroConsultado] = useState(false);
   const [primeraRemision, setPrimeraRemision] = useState(false);
+
+  // Remisión vigente de cada caso (sin contar la que se está corrigiendo): esos casos no se pueden elegir
+  const remisionPorCaso = useMemo(
+    () => new Map(remisiones.filter((r) => !r.anulada && r.id !== remision?.id).map((r) => [r.casoId, r])),
+    [remisiones, remision],
+  );
 
   // En edición se conservan los productos de la remisión aunque ya no estén activos en la lista de precios
   const productos = useMemo(() => {
@@ -433,7 +452,7 @@ export default function NewRemisionForm({ casos, productos: productosActivos, sa
           <span className={styles.label}>
             Caso <span className={styles.required}>*</span>
           </span>
-          <CasePicker casos={casos} selected={caso} onSelect={elegirCaso} />
+          <CasePicker casos={casos} selected={caso} onSelect={elegirCaso} remisionPorCaso={remisionPorCaso} />
         </div>
 
         <div className={styles.field}>
