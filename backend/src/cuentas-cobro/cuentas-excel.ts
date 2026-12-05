@@ -24,7 +24,7 @@ export interface ClienteCuenta {
 const FUENTE = 'Calibri';
 const MONEDA = '"$ "#,##0';
 const FECHA = 'dd/mm/yyyy';
-const FILAS_LIBRES = 50;
+const FILAS_LIBRES = 300;
 const NOMBRE_RESUMEN = 'RESUMEN';
 
 /** Fila del encabezado de la tabla y primera fila de datos en cada hoja de cliente (arriba va el bloque de resumen) */
@@ -33,7 +33,7 @@ const PRIMERA = FILA_ENCABEZADO + 1;
 /** Las sumas del resumen usan un rango amplio (no filas fijas) para que no se rompan al agregar filas */
 const LIMITE = 5000;
 
-/** Solo verde (pagado) y naranja/rojo (pendiente), más grises y el verde oscuro de la marca */
+/** Verde (pagada), azul (parcial y abonos) y naranja (pendiente), más grises y el verde oscuro de la marca */
 const C = {
   encabezado: 'FF0B5E54',
   borde: 'FFE1E5E9',
@@ -45,15 +45,20 @@ const C = {
   verdeTexto: 'FF1B5E20',
   pendienteFondo: 'FFE8590C',
   filaPendiente: 'FFFFF0E3',
+  parcialFondo: 'FF2563EB',
+  filaParcial: 'FFEAF2FF',
+  azulTexto: 'FF1E3A8A',
+  azulBorde: 'FFBFD3F5',
   rojo: 'FFB3261E',
   verde: 'FF17713A',
   enlace: 'FF0B5E54',
 } as const;
 
 /** Letras de las columnas de cada hoja de cliente: una fila por remisión */
-const COL = { fecha: 'A', paciente: 'B', orden: 'C', cc: 'D', valor: 'E', estado: 'F', pago: 'G', abonado: 'H' } as const;
+const COL = { fecha: 'A', paciente: 'B', orden: 'C', cc: 'D', valor: 'E', abonado: 'F', saldo: 'G', estado: 'H', pago: 'I' } as const;
 type Clave = keyof typeof COL;
-const CLAVES = ['fecha', 'paciente', 'orden', 'cc', 'valor', 'estado', 'pago', 'abonado'] as const;
+const CLAVES = ['fecha', 'paciente', 'orden', 'cc', 'valor', 'abonado', 'saldo', 'estado', 'pago'] as const;
+const ULTIMA_COL = COL.pago;
 
 // ------------------------------------------------------------------ Utilidades
 /** Nombre de hoja válido para Excel: sin \ / ? * [ ] : ni apóstrofes rectos, hasta 31 caracteres y sin repetirse (ni con RESUMEN) */
@@ -108,8 +113,8 @@ const reglasPorCobrar = (celda: string): ExcelJS.ConditionalFormattingRule[] => 
 ];
 
 /** Dibuja el borde exterior de un rango (celdas combinadas incluidas) y le da fondo */
-function caja(ws: ExcelJS.Worksheet, desde: [number, number], hasta: [number, number], fondo: string) {
-  const lado = { style: 'thin' as const, color: { argb: C.tarjetaBorde } };
+function caja(ws: ExcelJS.Worksheet, desde: [number, number], hasta: [number, number], fondo: string, borde: string = C.tarjetaBorde) {
+  const lado = { style: 'thin' as const, color: { argb: borde } };
   for (let r = desde[0]; r <= hasta[0]; r += 1) {
     for (let c = desde[1]; c <= hasta[1]; c += 1) {
       const celda = ws.getCell(r, c);
@@ -124,11 +129,11 @@ function caja(ws: ExcelJS.Worksheet, desde: [number, number], hasta: [number, nu
   }
 }
 
-/** Configuración de página común: carta vertical, una página de ancho, repetir el encabezado y número de página */
-function paginaImpresion(ws: ExcelJS.Worksheet, filaEncabezado: number, ultimaFila: number, columnas: string) {
+/** Configuración de página común: carta, una página de ancho, repetir el encabezado y número de página */
+function paginaImpresion(ws: ExcelJS.Worksheet, filaEncabezado: number, ultimaFila: number, columnas: string, orientation: 'portrait' | 'landscape' = 'portrait') {
   ws.pageSetup = {
     paperSize: 1 as ExcelJS.PaperSize, // 1 = carta (Letter): ExcelJS no la incluye en su lista de tamaños
-    orientation: 'portrait',
+    orientation,
     fitToPage: true,
     fitToWidth: 1,
     fitToHeight: 0,
@@ -145,7 +150,7 @@ const etiquetaRemision = (l: LineaCuenta) => (l.tipo === 'ELECTRONICA' ? `FE-${l
 
 /**
  * Fecha de pago de una remisión: el día en que se marcó pagada. Si está pagada y por alguna razón no tiene fecha,
- * la de la propia remisión. Sin pagar: sin fecha (queda PENDIENTE).
+ * la de la propia remisión. Sin pagar por completo: sin fecha.
  */
 const fechaDePago = (l: LineaCuenta): Date | null => {
   if (!l.pagada) return null;
@@ -159,16 +164,30 @@ interface ResumenHoja {
   hoja: string;
   cliente: string;
   remitido: number;
+  /** Valor de las remisiones completamente pagadas */
   pagado: number;
+  /** Dinero recibido de las remisiones con pago parcial */
+  abonado: number;
+  /** Remisiones con saldo: pendientes y parciales */
   pendientes: number;
 }
 
+const porCobrarDe = (h: ResumenHoja) => h.remitido - h.pagado - h.abonado;
+
 // ------------------------------------------------------------------ Fórmulas
-/** Pagado = remisiones PAGADAS completas + abonos de las pendientes */
-const formulaPagado = (rango: (col: string) => string) =>
-  `SUMIF(${rango(COL.estado)},"PAGADA",${rango(COL.valor)})+SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.abonado)})`;
-const formulaPorCobrar = (rango: (col: string) => string) =>
-  `SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.valor)})-SUMIF(${rango(COL.estado)},"PENDIENTE",${rango(COL.abonado)})`;
+type Rango = (col: string) => string;
+const formulaRemitido = (rango: Rango) => `SUM(${rango(COL.valor)})`;
+const formulaPagado = (rango: Rango) => `SUMIF(${rango(COL.estado)},"PAGADA",${rango(COL.valor)})`;
+const formulaAbonado = (rango: Rango) => `SUMIF(${rango(COL.estado)},"PARCIAL",${rango(COL.abonado)})`;
+const formulaPorCobrar = (rango: Rango) => `${formulaRemitido(rango)}-${formulaPagado(rango)}-${formulaAbonado(rango)}`;
+const formulaPendientes = (rango: Rango) => `COUNTIF(${rango(COL.estado)},"PENDIENTE")+COUNTIF(${rango(COL.estado)},"PARCIAL")`;
+
+/** PAGADA con fecha de pago o con abonos que cubren el valor; PARCIAL con un abono menor; si no, PENDIENTE */
+const formulaEstado = (n: number) => {
+  const [valor, abonado, pago] = [COL.valor, COL.abonado, COL.pago].map((c) => `${c}${n}`);
+  return `IF(AND(${valor}="",${abonado}="",${pago}=""),"",IF(OR(${pago}<>"",AND(N(${valor})>0,N(${abonado})>=N(${valor}))),"PAGADA",IF(N(${abonado})>0,"PARCIAL","PENDIENTE")))`;
+};
+const formulaSaldo = (n: number) => `IF(${COL.valor}${n}="","",IF(${COL.estado}${n}="PAGADA",0,${COL.valor}${n}-N(${COL.abonado}${n})))`;
 
 // ------------------------------------------------------------------ Hoja de cliente
 function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCuenta, generadoEn: Date): ResumenHoja {
@@ -188,27 +207,28 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
     orden: ancho('ORDEN', filas.map((l) => l.ordenTrabajo ?? l.noOrden ?? ''), 14, 24),
     cc: ancho('C. DE C.', filas.map(etiquetaRemision), 12, 16),
     valor: ancho('VALOR', [textoMoneda(filas.reduce((a, l) => Math.max(a, l.total), 0))], 16, 22),
+    abonado: 16,
+    saldo: 16,
     estado: 14,
     pago: 18,
-    abonado: 16,
   };
   ws.columns = CLAVES.map((key) => ({ key, width: anchos[key], style: { font: { name: FUENTE, size: 10 } } }));
 
   // --- Título y enlace
-  ws.mergeCells('A1:E1');
+  ws.mergeCells('A1:G1');
   const titulo = ws.getCell('A1');
   titulo.value = cuenta.cliente;
   titulo.font = { name: FUENTE, size: 16, bold: true, color: { argb: C.encabezado } };
-  titulo.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: cuenta.cliente.length > 44 };
+  titulo.alignment = { vertical: 'middle', horizontal: 'left', shrinkToFit: cuenta.cliente.length > 60 };
   ws.getRow(1).height = 28;
 
-  ws.mergeCells('A2:D2');
+  ws.mergeCells('A2:F2');
   const generado = ws.getCell('A2');
   generado.value = `Estado de cuenta · generado el ${fechaTexto(generadoEn)}`;
   generado.font = { name: FUENTE, size: 10, color: { argb: C.grisSuave } };
   generado.alignment = { vertical: 'middle' };
-  ws.mergeCells('F2:G2');
-  const volver = ws.getCell('F2');
+  ws.mergeCells('H2:I2');
+  const volver = ws.getCell('H2');
   volver.value = { text: '← Volver al resumen', hyperlink: `#${referencia(NOMBRE_RESUMEN)}!A1` };
   volver.font = { name: FUENTE, size: 10, underline: true, color: { argb: C.enlace } };
   volver.alignment = { vertical: 'middle', horizontal: 'right' };
@@ -216,13 +236,15 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
   // --- Tarjetas de resumen: fórmulas sobre un rango amplio de la tabla (no filas fijas)
   const rango = (col: string) => `${col}${PRIMERA}:${col}${LIMITE}`;
   const remitido = filas.reduce((a, l) => a + l.total, 0);
-  const pagado = filas.reduce((a, l) => a + (l.pagada ? l.total : l.abonado), 0);
+  const pagado = filas.filter((l) => l.pagada).reduce((a, l) => a + l.total, 0);
+  const abonado = filas.filter((l) => !l.pagada).reduce((a, l) => a + l.abonado, 0);
   const pendientes = filas.filter((l) => !l.pagada).length;
   const tarjetas = [
-    { desde: 'A', hasta: 'B', etiqueta: 'TOTAL REMITIDO', formula: `SUM(${rango(COL.valor)})`, result: remitido, moneda: true },
+    { desde: 'A', hasta: 'B', etiqueta: 'TOTAL REMITIDO', formula: formulaRemitido(rango), result: remitido, moneda: true },
     { desde: 'C', hasta: 'D', etiqueta: 'TOTAL PAGADO', formula: formulaPagado(rango), result: pagado, moneda: true },
-    { desde: 'E', hasta: 'F', etiqueta: 'POR COBRAR', formula: formulaPorCobrar(rango), result: remitido - pagado, moneda: true },
-    { desde: 'G', hasta: 'G', etiqueta: 'REMISIONES PENDIENTES', formula: `COUNTIF(${rango(COL.estado)},"PENDIENTE")`, result: pendientes, moneda: false },
+    { desde: 'E', hasta: 'F', etiqueta: 'TOTAL ABONADO', formula: formulaAbonado(rango), result: abonado, moneda: true, azul: true },
+    { desde: 'G', hasta: 'H', etiqueta: 'POR COBRAR', formula: formulaPorCobrar(rango), result: remitido - pagado - abonado, moneda: true },
+    { desde: 'I', hasta: 'I', etiqueta: 'REMISIONES PENDIENTES', formula: formulaPendientes(rango), result: pendientes, moneda: false },
   ];
   for (const t of tarjetas) {
     if (t.desde !== t.hasta) {
@@ -231,23 +253,23 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
     }
     const etiqueta = ws.getCell(`${t.desde}3`);
     etiqueta.value = t.etiqueta;
-    etiqueta.font = { name: FUENTE, size: t.desde === t.hasta ? 8 : 9, bold: true, color: { argb: C.grisSuave } };
+    etiqueta.font = { name: FUENTE, size: t.desde === t.hasta ? 8 : 9, bold: true, color: { argb: t.azul ? C.azulTexto : C.grisSuave } };
     etiqueta.alignment = { vertical: 'bottom', horizontal: 'center', wrapText: true };
     const valor = ws.getCell(`${t.desde}4`);
     valor.value = { formula: t.formula, result: t.result };
-    valor.font = { name: FUENTE, size: 15, bold: true, color: { argb: C.gris } };
+    valor.font = { name: FUENTE, size: 15, bold: true, color: { argb: t.azul ? C.azulTexto : C.gris } };
     valor.alignment = { vertical: 'middle', horizontal: 'center' };
     valor.numFmt = t.moneda ? MONEDA : '0';
-    caja(ws, [3, ws.getColumn(t.desde).number], [4, ws.getColumn(t.hasta).number], C.tarjeta);
+    caja(ws, [3, ws.getColumn(t.desde).number], [4, ws.getColumn(t.hasta).number], t.azul ? C.filaParcial : C.tarjeta, t.azul ? C.azulBorde : C.tarjetaBorde);
   }
   ws.getRow(3).height = 26;
   ws.getRow(4).height = 32;
   ws.getRow(5).height = 10;
-  ws.addConditionalFormatting({ ref: 'E4', rules: reglasPorCobrar('$E$4') });
+  ws.addConditionalFormatting({ ref: 'G4', rules: reglasPorCobrar('$G$4') });
 
   // --- Encabezado de la tabla
-  const encabezados = ['FECHA', 'PACIENTE', 'ORDEN', 'C. DE C.', 'VALOR', 'ESTADO', 'FECHA DE PAGO', 'ABONADO'];
-  const alineacion: ExcelJS.Alignment['horizontal'][] = ['center', 'left', 'center', 'center', 'right', 'center', 'center', 'right'];
+  const encabezados = ['FECHA', 'PACIENTE', 'ORDEN', 'C. DE C.', 'VALOR', 'ABONADO', 'SALDO', 'ESTADO', 'FECHA DE PAGO'];
+  const alineacion: ExcelJS.Alignment['horizontal'][] = ['center', 'left', 'center', 'center', 'right', 'right', 'right', 'center', 'center'];
   const filaEnc = ws.getRow(FILA_ENCABEZADO);
   filaEnc.height = 24;
   encabezados.forEach((texto, i) => {
@@ -278,10 +300,22 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
       if (!l.pagada && l.abonado > 0) fila.getCell(COL.abonado).value = l.abonado;
     }
 
-    // Al escribir una fecha de pago la fila pasa a PAGADA; al borrarla vuelve a PENDIENTE (vacía si no hay nada en la fila)
+    // Estado y saldo salen de VALOR, ABONADO y FECHA DE PAGO (vacíos si no hay nada en la fila)
+    const saldo = !l ? '' : l.pagada ? 0 : l.total - l.abonado;
     fila.getCell(COL.estado).value = {
-      formula: `IF(AND(${COL.valor}${n}="",${COL.pago}${n}=""),"",IF(${COL.pago}${n}<>"","PAGADA","PENDIENTE"))`,
-      result: !l ? '' : pago ? 'PAGADA' : 'PENDIENTE',
+      formula: formulaEstado(n),
+      result: !l ? '' : l.pagada ? 'PAGADA' : l.abonado > 0 ? 'PARCIAL' : 'PENDIENTE',
+    };
+    fila.getCell(COL.saldo).value = { formula: formulaSaldo(n), result: saldo };
+    fila.getCell(COL.abonado).dataValidation = {
+      type: 'decimal',
+      operator: 'between',
+      allowBlank: true,
+      formulae: [0, `N(${COL.valor}${n})`],
+      showErrorMessage: true,
+      errorStyle: 'stop',
+      errorTitle: 'Abono no válido',
+      error: 'El abono debe estar entre 0 y el VALOR de la remisión.',
     };
     fila.getCell(COL.pago).dataValidation = {
       type: 'date',
@@ -290,7 +324,7 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
       formulae: [new Date(Date.UTC(2000, 0, 1)), new Date(Date.UTC(2100, 11, 31))],
       showInputMessage: true,
       promptTitle: 'Fecha de pago',
-      prompt: 'Escribe la fecha de pago (dd/mm/aaaa) para marcarla como PAGADA. Bórrala para volver a PENDIENTE.',
+      prompt: 'Fecha (dd/mm/aaaa) en que quedó pagada por completo. Para un pago parcial usa ABONADO.',
       showErrorMessage: true,
       errorStyle: 'stop',
       errorTitle: 'Fecha no válida',
@@ -303,14 +337,14 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
       celda.alignment = {
         vertical: 'middle',
         horizontal: alineacion[k],
-        indent: key === 'paciente' ? 1 : 0,
+        indent: key === 'paciente' || key === 'saldo' ? 1 : 0,
         // Un nombre más largo que la columna se reduce en vez de cortarse
         shrinkToFit: key === 'paciente' && String(celda.value ?? '').length > anchos.paciente - 2,
       };
       celda.border = borde;
       if (key === 'fecha' || key === 'pago') celda.numFmt = FECHA;
       if (key === 'cc') celda.numFmt = '0';
-      if (key === 'valor' || key === 'abonado') celda.numFmt = MONEDA;
+      if (key === 'valor' || key === 'abonado' || key === 'saldo') celda.numFmt = MONEDA;
     });
   }
 
@@ -318,26 +352,32 @@ function hojaCliente(wb: ExcelJS.Workbook, nombreHoja: string, cuenta: ClienteCu
   ws.autoFilter = { from: { row: FILA_ENCABEZADO, column: 1 }, to: { row: ultima, column: 1 } };
 
   // --- Colores con formato condicional (se recalculan al editar). La regla creada antes tiene prioridad.
+  const es = (estado: string) => `$${COL.estado}${PRIMERA}="${estado}"`;
   ws.addConditionalFormatting({
     ref: `${COL.estado}${PRIMERA}:${COL.estado}${ultima}`,
     rules: [
-      regla(`$${COL.estado}${PRIMERA}="PENDIENTE"`, { fondo: C.pendienteFondo, texto: 'FFFFFFFF', negrita: true }),
-      regla(`$${COL.estado}${PRIMERA}="PAGADA"`, { fondo: C.verdeFondo, texto: C.verdeTexto, negrita: true }),
+      regla(es('PENDIENTE'), { fondo: C.pendienteFondo, texto: 'FFFFFFFF', negrita: true }),
+      regla(es('PARCIAL'), { fondo: C.parcialFondo, texto: 'FFFFFFFF', negrita: true }),
+      regla(es('PAGADA'), { fondo: C.verdeFondo, texto: C.verdeTexto, negrita: true }),
     ],
   });
   ws.addConditionalFormatting({
-    ref: `A${PRIMERA}:H${ultima}`,
-    rules: [regla(`$${COL.estado}${PRIMERA}="PENDIENTE"`, { fondo: C.filaPendiente })],
+    ref: `${COL.abonado}${PRIMERA}:${COL.abonado}${ultima}`,
+    rules: [regla(es('PARCIAL'), { fondo: C.filaParcial, texto: C.azulTexto, negrita: true })],
+  });
+  ws.addConditionalFormatting({
+    ref: `A${PRIMERA}:${ULTIMA_COL}${ultima}`,
+    rules: [regla(es('PENDIENTE'), { fondo: C.filaPendiente }), regla(es('PARCIAL'), { fondo: C.filaParcial })],
   });
 
-  paginaImpresion(ws, FILA_ENCABEZADO, ultimaDato + 5, 'H');
-  return { hoja: nombreHoja, cliente: cuenta.cliente, remitido, pagado, pendientes };
+  paginaImpresion(ws, FILA_ENCABEZADO, ultimaDato + 5, ULTIMA_COL, 'landscape');
+  return { hoja: nombreHoja, cliente: cuenta.cliente, remitido, pagado, abonado, pendientes };
 }
 
 // ------------------------------------------------------------------ Libro
 /**
  * Excel de las cuentas de estado: hoja RESUMEN al inicio y una hoja por cliente, con una fila por remisión.
- * ESTADO sale de FECHA DE PAGO y los totales son fórmulas, así que todo se actualiza al editar el archivo.
+ * ESTADO y SALDO salen de VALOR, ABONADO y FECHA DE PAGO; los totales son fórmulas, así que todo se actualiza al editar el archivo.
  */
 export async function generarCuentasExcel(clientes: ClienteCuenta[], generadoEn: Date = new Date()): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -353,7 +393,7 @@ export async function generarCuentasExcel(clientes: ClienteCuenta[], generadoEn:
   const conRemisiones = clientes.filter((c) => c.remisiones.length > 0);
   const hojas = conRemisiones.map((cuenta) => hojaCliente(wb, nombreDeHoja(cuenta.cliente, usados), cuenta, generadoEn));
   // Clientes con más por cobrar primero
-  hojas.sort((a, b) => b.remitido - b.pagado - (a.remitido - a.pagado) || a.cliente.localeCompare(b.cliente, 'es'));
+  hojas.sort((a, b) => porCobrarDe(b) - porCobrarDe(a) || a.cliente.localeCompare(b.cliente, 'es'));
 
   const fuente = { font: { name: FUENTE, size: 10 } };
   const anchoCliente = ancho('CLIENTE', [...hojas.map((h) => h.cliente), 'TOTAL GENERAL'], 34, 60);
@@ -361,23 +401,24 @@ export async function generarCuentasExcel(clientes: ClienteCuenta[], generadoEn:
     { key: 'cliente', width: anchoCliente, style: fuente },
     { key: 'remitido', width: 20, style: fuente },
     { key: 'pagado', width: 20, style: fuente },
+    { key: 'abonado', width: 20, style: fuente },
     { key: 'porCobrar', width: 20, style: fuente },
     { key: 'pendientes', width: 18, style: fuente },
   ];
 
-  resumen.mergeCells('A1:E1');
+  resumen.mergeCells('A1:F1');
   const titulo = resumen.getCell('A1');
   titulo.value = 'Resumen de cuentas de estado';
   titulo.font = { name: FUENTE, size: 16, bold: true, color: { argb: C.encabezado } };
   titulo.alignment = { vertical: 'middle' };
   resumen.getRow(1).height = 28;
-  resumen.mergeCells('A2:E2');
+  resumen.mergeCells('A2:F2');
   const generado = resumen.getCell('A2');
   generado.value = `Generado el ${fechaTexto(generadoEn)}`;
   generado.font = { name: FUENTE, size: 10, color: { argb: C.grisSuave } };
   resumen.getRow(3).height = 8;
 
-  const encabezados = ['CLIENTE', 'TOTAL REMITIDO', 'TOTAL PAGADO', 'POR COBRAR', 'REM. PENDIENTES'];
+  const encabezados = ['CLIENTE', 'TOTAL REMITIDO', 'TOTAL PAGADO', 'TOTAL ABONADO', 'POR COBRAR', 'REM. PENDIENTES'];
   const filaEnc = resumen.getRow(4);
   filaEnc.height = 24;
   encabezados.forEach((texto, i) => {
@@ -399,18 +440,19 @@ export async function generarCuentasExcel(clientes: ClienteCuenta[], generadoEn:
     fila.getCell(1).value = { text: h.cliente, hyperlink: `#${ref}!A1` };
     fila.getCell(1).font = { name: FUENTE, size: 10, underline: true, color: { argb: C.enlace } };
     fila.getCell(1).alignment = { vertical: 'middle', horizontal: 'left', indent: 1, shrinkToFit: h.cliente.length > anchoCliente - 3 };
-    fila.getCell(2).value = { formula: `SUM(${rango(COL.valor)})`, result: h.remitido };
+    fila.getCell(2).value = { formula: formulaRemitido(rango), result: h.remitido };
     fila.getCell(3).value = { formula: formulaPagado(rango), result: h.pagado };
-    fila.getCell(4).value = { formula: formulaPorCobrar(rango), result: h.remitido - h.pagado };
-    fila.getCell(5).value = { formula: `COUNTIF(${rango(COL.estado)},"PENDIENTE")`, result: h.pendientes };
-    for (let c = 1; c <= 5; c += 1) {
+    fila.getCell(4).value = { formula: formulaAbonado(rango), result: h.abonado };
+    fila.getCell(5).value = { formula: formulaPorCobrar(rango), result: porCobrarDe(h) };
+    fila.getCell(6).value = { formula: formulaPendientes(rango), result: h.pendientes };
+    for (let c = 1; c <= 6; c += 1) {
       const celda = fila.getCell(c);
       celda.border = borde;
       if (c >= 2) {
         celda.alignment = { vertical: 'middle', horizontal: 'right' };
-        celda.font = { name: FUENTE, size: 10, ...(c === 4 ? { bold: true } : {}) };
+        celda.font = { name: FUENTE, size: 10, ...(c === 5 ? { bold: true } : {}), ...(c === 4 ? { color: { argb: C.azulTexto } } : {}) };
       }
-      if (c >= 2 && c <= 4) celda.numFmt = MONEDA;
+      if (c >= 2 && c <= 5) celda.numFmt = MONEDA;
     }
   });
 
@@ -426,20 +468,21 @@ export async function generarCuentasExcel(clientes: ClienteCuenta[], generadoEn:
     const suma = (col: string, valor: number) => ({ formula: `SUM(${col}${primera}:${col}${t - 1})`, result: valor });
     total.getCell(2).value = suma('B', hojas.reduce((a, h) => a + h.remitido, 0));
     total.getCell(3).value = suma('C', hojas.reduce((a, h) => a + h.pagado, 0));
-    total.getCell(4).value = suma('D', hojas.reduce((a, h) => a + h.remitido - h.pagado, 0));
-    total.getCell(5).value = suma('E', hojas.reduce((a, h) => a + h.pendientes, 0));
-    for (let c = 1; c <= 5; c += 1) {
+    total.getCell(4).value = suma('D', hojas.reduce((a, h) => a + h.abonado, 0));
+    total.getCell(5).value = suma('E', hojas.reduce((a, h) => a + porCobrarDe(h), 0));
+    total.getCell(6).value = suma('F', hojas.reduce((a, h) => a + h.pendientes, 0));
+    for (let c = 1; c <= 6; c += 1) {
       const celda = total.getCell(c);
-      celda.font = { name: FUENTE, size: 11, bold: true };
+      celda.font = { name: FUENTE, size: 11, bold: true, ...(c === 4 ? { color: { argb: C.azulTexto } } : {}) };
       celda.border = { top: { style: 'medium', color: { argb: C.gris } } };
       celda.alignment = { vertical: 'middle', horizontal: c === 1 ? 'left' : 'right', indent: c === 1 ? 1 : 0 };
-      if (c >= 2 && c <= 4) celda.numFmt = MONEDA;
+      if (c >= 2 && c <= 5) celda.numFmt = MONEDA;
     }
     ultima = t;
   }
   // Lo que falta por cobrar se pinta según su valor: rojo si es mayor que 0, verde si es 0
-  resumen.addConditionalFormatting({ ref: `D${primera}:D${Math.max(ultima, primera)}`, rules: reglasPorCobrar(`$D${primera}`) });
+  resumen.addConditionalFormatting({ ref: `E${primera}:E${Math.max(ultima, primera)}`, rules: reglasPorCobrar(`$E${primera}`) });
 
-  paginaImpresion(resumen, 4, Math.max(ultima, primera) + 1, 'E');
+  paginaImpresion(resumen, 4, Math.max(ultima, primera) + 1, 'F');
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
